@@ -10,6 +10,7 @@ from rich.table import Table
 from abuseipdb import lookup_abuseipdb
 from cache import clear_cache, get_cached, set_cached
 from detector import detect_ioc
+from exporter import export_csv, export_json
 from greynoise import lookup_greynoise
 from ismalicious import lookup_ismalicious
 from otx import lookup_otx
@@ -22,7 +23,7 @@ load_dotenv()
 console = Console()
 
 
-def lookup_ip_shodan(ip: str, use_cache: bool = True) -> None:
+def lookup_ip_shodan(ip: str, use_cache: bool = True) -> dict | None:
     data = get_cached("shodan", ip) if use_cache else None
     source_label = "Shodan InternetDB (CACHED)" if data else "Shodan InternetDB"
 
@@ -32,11 +33,11 @@ def lookup_ip_shodan(ip: str, use_cache: bool = True) -> None:
             response = httpx.get(url, timeout=10.0)
         except httpx.RequestError as exc:
             console.print(f"[red]Shodan request failed:[/red] {exc}")
-            return
+            return None
 
         if response.status_code == 404:
             console.print(f"[green]Shodan: No open ports or threat data found for {ip}.[/green]")
-            return
+            return None
 
         response.raise_for_status()
         data = response.json()
@@ -52,19 +53,21 @@ def lookup_ip_shodan(ip: str, use_cache: bool = True) -> None:
     table.add_row("CVEs", ", ".join(data.get("vulns", [])) or "None")
 
     console.print(table)
+    return data
 
 
-def process_indicator(raw_input: str, use_cache: bool = True) -> None:
+def process_indicator(raw_input: str, use_cache: bool = True) -> dict | None:
     ioc_type, ioc_value = detect_ioc(raw_input)
 
     if ioc_type == "unknown":
         console.print(f"[red]Unrecognized IOC format:[/red] {raw_input}")
-        return
+        return None
 
     console.print(f"[bold cyan]Detected:[/bold cyan] {ioc_type.upper()} -> {ioc_value}")
+    result: dict = {"indicator": ioc_value, "type": ioc_type, "providers": {}}
 
     if ioc_type in ("ipv4", "ipv6"):
-        lookup_ip_shodan(ioc_value, use_cache=use_cache)
+        result["providers"]["shodan"] = lookup_ip_shodan(ioc_value, use_cache=use_cache)
         lookup_abuseipdb(ioc_value)
         if ioc_type == "ipv4":
             lookup_greynoise(ioc_value)
@@ -72,11 +75,13 @@ def process_indicator(raw_input: str, use_cache: bool = True) -> None:
     if ioc_type in ("domain", "ipv4", "ipv6"):
         lookup_rdap(ioc_type, ioc_value)
 
-    lookup_virustotal(ioc_type, ioc_value, use_cache=use_cache)
+    result["providers"]["virustotal"] = lookup_virustotal(ioc_type, ioc_value, use_cache=use_cache)
     lookup_ismalicious(ioc_value)
     lookup_threatfox(ioc_type, ioc_value)
     lookup_otx(ioc_type, ioc_value)
     lookup_socradar(ioc_value)
+
+    return result
 
 
 def load_indicators_from_file(filepath: str) -> list[str]:
@@ -110,6 +115,8 @@ def main() -> None:
         default=0.0,
         help="Seconds to wait between bulk lookups (helpful for free API rate limits)",
     )
+    parser.add_argument("--json", dest="json_out", help="Export results to a JSON file")
+    parser.add_argument("--csv", dest="csv_out", help="Export results to a CSV file")
     parser.add_argument("--no-cache", action="store_true", help="Bypass local SQLite cache")
     parser.add_argument("--clear-cache", action="store_true", help="Clear all cached results")
     args = parser.parse_args()
@@ -125,17 +132,29 @@ def main() -> None:
         sys.exit(1)
 
     use_cache = not args.no_cache
+    results: list[dict] = []
 
     if args.file:
         indicators = load_indicators_from_file(args.file)
         console.print(f"[bold green]Loaded {len(indicators)} unique IOC(s) from {args.file}[/bold green]")
         for idx, raw_ioc in enumerate(indicators, start=1):
             console.print(Rule(f"[bold]IOC {idx}/{len(indicators)}: {raw_ioc}[/bold]"))
-            process_indicator(raw_ioc, use_cache=use_cache)
+            res = process_indicator(raw_ioc, use_cache=use_cache)
+            if res:
+                results.append(res)
             if args.delay > 0 and idx < len(indicators):
                 time.sleep(args.delay)
     else:
-        process_indicator(args.indicator, use_cache=use_cache)
+        res = process_indicator(args.indicator, use_cache=use_cache)
+        if res:
+            results.append(res)
+
+    if args.json_out:
+        export_json(results, args.json_out)
+        console.print(f"[bold green]Exported JSON report to:[/bold green] {args.json_out}")
+    if args.csv_out:
+        export_csv(results, args.csv_out)
+        console.print(f"[bold green]Exported CSV report to:[/bold green] {args.csv_out}")
 
 
 if __name__ == "__main__":

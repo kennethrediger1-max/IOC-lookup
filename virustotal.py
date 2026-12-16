@@ -22,7 +22,7 @@ def _build_endpoint(ioc_type: str, ioc_value: str) -> str | None:
     return None
 
 
-def lookup_virustotal(ioc_type: str, ioc_value: str, use_cache: bool = True) -> None:
+def lookup_virustotal(ioc_type: str, ioc_value: str, use_cache: bool = True) -> dict | None:
     cached_data = get_cached("virustotal", ioc_value) if use_cache else None
     source_label = "VirusTotal (CACHED)" if cached_data else "VirusTotal"
 
@@ -32,27 +32,27 @@ def lookup_virustotal(ioc_type: str, ioc_value: str, use_cache: bool = True) -> 
         api_key = os.getenv("VT_API_KEY")
         if not api_key:
             console.print("[yellow]Skipping VirusTotal: VT_API_KEY not set in .env[/yellow]")
-            return
+            return None
 
         endpoint = _build_endpoint(ioc_type, ioc_value)
         if not endpoint:
-            return
+            return None
 
         try:
             response = httpx.get(endpoint, headers={"x-apikey": api_key}, timeout=10.0)
         except httpx.RequestError as exc:
             console.print(f"[red]VirusTotal request failed:[/red] {exc}")
-            return
+            return None
 
         if response.status_code == 404:
             console.print(f"[green]VirusTotal: No record found for {ioc_value}.[/green]")
-            return
+            return None
         if response.status_code == 401:
             console.print("[red]VirusTotal error: Invalid API key.[/red]")
-            return
+            return None
         if response.status_code == 429:
             console.print("[yellow]VirusTotal rate limit reached (4 req/min on free tier).[/yellow]")
-            return
+            return None
 
         response.raise_for_status()
         attrs = response.json().get("data", {}).get("attributes", {})
@@ -73,16 +73,4 @@ def lookup_virustotal(ioc_type: str, ioc_value: str, use_cache: bool = True) -> 
         verdict = f"[bold green]CLEAN (0/{total})[/bold green]"
 
     table = Table(title=f"IOC Lookup: {ioc_value} ({source_label})")
-    table.add_column("Field", style="cyan", no_wrap=True)
-    table.add_column("Details", style="white")
-
-    table.add_row("Verdict", verdict)
-    table.add_row("Reputation", str(attrs.get("reputation", "N/A")))
-    if "as_owner" in attrs:
-        table.add_row("AS Owner", str(attrs["as_owner"]))
-    if "meaningful_name" in attrs:
-        table.add_row("File Name", str(attrs["meaningful_name"]))
-    if "tags" in attrs and attrs["tags"]:
-        table.add_row("Tags", ", ".join(attrs["tags"][:8]))
-
-    console.print(table)
+    table.add_column

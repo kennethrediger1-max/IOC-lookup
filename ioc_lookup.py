@@ -5,7 +5,12 @@ from rich.console import Console
 from rich.table import Table
 from abuseipdb import lookup_abuseipdb
 from detector import detect_ioc
+from greynoise import lookup_greynoise
 from ismalicious import lookup_ismalicious
+from otx import lookup_otx
+from rdap_lookup import lookup_rdap
+from socradar import lookup_socradar
+from threatfox import lookup_threatfox
 from virustotal import lookup_virustotal
 
 load_dotenv()
@@ -56,9 +61,17 @@ def main() -> None:
     if ioc_type in ("ipv4", "ipv6"):
         lookup_ip_shodan(ioc_value)
         lookup_abuseipdb(ioc_value)
+        if ioc_type == "ipv4":
+            lookup_greynoise(ioc_value)
+
+    if ioc_type in ("domain", "ipv4", "ipv6"):
+        lookup_rdap(ioc_type, ioc_value)
 
     lookup_virustotal(ioc_type, ioc_value)
     lookup_ismalicious(ioc_value)
+    lookup_threatfox(ioc_type, ioc_value)
+    lookup_otx(ioc_type, ioc_value)
+    lookup_socradar(ioc_value)
 
 
 if __name__ == "__main__":

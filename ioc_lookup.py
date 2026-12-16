@@ -5,6 +5,7 @@ from rich.console import Console
 from rich.table import Table
 from abuseipdb import lookup_abuseipdb
 from detector import detect_ioc
+from ismalicious import lookup_ismalicious
 from virustotal import lookup_virustotal
 
 load_dotenv()
@@ -57,6 +58,7 @@ def main() -> None:
         lookup_abuseipdb(ioc_value)
 
     lookup_virustotal(ioc_type, ioc_value)
+    lookup_ismalicious(ioc_value)
 
 
 if __name__ == "__main__":

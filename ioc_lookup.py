@@ -3,6 +3,7 @@ import httpx
 from dotenv import load_dotenv
 from rich.console import Console
 from rich.table import Table
+from abuseipdb import lookup_abuseipdb
 from detector import detect_ioc
 from virustotal import lookup_virustotal
 
@@ -53,6 +54,7 @@ def main() -> None:
 
     if ioc_type in ("ipv4", "ipv6"):
         lookup_ip_shodan(ioc_value)
+        lookup_abuseipdb(ioc_value)
 
     lookup_virustotal(ioc_type, ioc_value)
 

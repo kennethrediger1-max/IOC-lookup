@@ -6,6 +6,7 @@ from pathlib import Path
 import httpx
 from dotenv import load_dotenv
 from rich.console import Console
+from rich.panel import Panel
 from rich.rule import Rule
 from rich.table import Table
 from abuseipdb import lookup_abuseipdb
@@ -57,6 +58,80 @@ def lookup_ip_shodan(ip: str, use_cache: bool = True) -> dict | None:
     return data
 
 
+def evaluate_verdict(providers: dict) -> dict:
+    """Aggregate provider results into an overall risk verdict."""
+    malicious_reasons: list[str] = []
+    suspicious_reasons: list[str] = []
+
+    vt = providers.get("virustotal") or {}
+    if vt.get("verdict") == "MALICIOUS":
+        malicious_reasons.append(f"VirusTotal ({vt.get('malicious', 0)}/{vt.get('total', 0)})")
+    elif vt.get("verdict") == "SUSPICIOUS":
+        suspicious_reasons.append(f"VirusTotal ({vt.get('suspicious', 0)} suspicious)")
+
+    abuse = providers.get("abuseipdb") or {}
+    abuse_score = abuse.get("abuse_score", 0) or 0
+    if abuse_score >= 75:
+        malicious_reasons.append(f"AbuseIPDB ({abuse_score}%)")
+    elif abuse_score >= 25:
+        suspicious_reasons.append(f"AbuseIPDB ({abuse_score}%)")
+
+    gn = providers.get("greynoise") or {}
+    if gn.get("classification") == "MALICIOUS":
+        malicious_reasons.append("GreyNoise (MALICIOUS)")
+
+    ismal = providers.get("ismalicious") or {}
+    ismal_verdict = str(ismal.get("verdict", "")).upper()
+    if "MALICIOUS" in ismal_verdict:
+        malicious_reasons.append("isMalicious (MALICIOUS)")
+    elif "SUSPICIOUS" in ismal_verdict:
+        suspicious_reasons.append("isMalicious (SUSPICIOUS)")
+
+    tf = providers.get("threatfox")
+    if tf:
+        malicious_reasons.append(f"ThreatFox ({tf.get('malware', 'Malware')})")
+
+    otx = providers.get("otx") or {}
+    pulses = otx.get("pulse_count", 0) or 0
+    if pulses > 0:
+        suspicious_reasons.append(f"OTX ({pulses} pulses)")
+
+    if malicious_reasons:
+        level = "MALICIOUS"
+    elif suspicious_reasons:
+        level = "SUSPICIOUS"
+    else:
+        level = "CLEAN"
+
+    return {
+        "level": level,
+        "malicious_flags": malicious_reasons,
+        "suspicious_flags": suspicious_reasons,
+    }
+
+
+def print_verdict_banner(ioc_value: str, verdict: dict) -> None:
+    level = verdict["level"]
+    flags = verdict["malicious_flags"] + verdict["suspicious_flags"]
+    details = ", ".join(flags) if flags else "No threat indicators reported"
+
+    if level == "MALICIOUS":
+        style, badge = "bold red", "[bold red]MALICIOUS[/bold red]"
+    elif level == "SUSPICIOUS":
+        style, badge = "bold yellow", "[bold yellow]SUSPICIOUS[/bold yellow]"
+    else:
+        style, badge = "bold green", "[bold green]CLEAN[/bold green]"
+
+    console.print(
+        Panel(
+            f"Overall Risk Verdict: {badge}\n[dim]Signals:[/dim] {details}",
+            title=f"Summary: {ioc_value}",
+            border_style=style,
+            expand=False,
+        )
+    )
+
+
 def process_indicator(raw_input: str, use_cache: bool = True) -> dict | None:
     ioc_type, ioc_value = detect_ioc(raw_input)
 
@@ -96,6 +171,9 @@ def process_indicator(raw_input: str, use_cache: bool = True) -> dict | None:
                 console.print(f"[red]{provider_name} lookup failed:[/red] {exc}")
                 result["providers"][provider_name] = None
 
+    verdict = evaluate_verdict(result["providers"])
+    result["overall_verdict"] = verdict
+    print_verdict_banner(ioc_value, verdict)
     return result
 
 

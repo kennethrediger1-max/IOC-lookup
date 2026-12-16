@@ -1,4 +1,4 @@
-import csv
+﻿import csv
 import json
 from pathlib import Path
 
@@ -18,6 +18,7 @@ def export_csv(results: list[dict], filepath: str) -> None:
     fieldnames = [
         "indicator",
         "type",
+        "overall_verdict",
         "shodan_ports",
         "shodan_vulns",
         "abuseipdb_score",
@@ -45,11 +46,13 @@ def export_csv(results: list[dict], filepath: str) -> None:
             ismal = p.get("ismalicious") or {}
             tf = p.get("threatfox") or {}
             otx = p.get("otx") or {}
+            verdict = item.get("overall_verdict") or {}
 
             writer.writerow(
                 {
                     "indicator": item.get("indicator", ""),
                     "type": item.get("type", ""),
+                    "overall_verdict": verdict.get("level", ""),
                     "shodan_ports": ", ".join(map(str, shodan.get("ports", []))),
                     "shodan_vulns": ", ".join(shodan.get("vulns", [])),
                     "abuseipdb_score": abuse.get("abuse_score", ""),

@@ -1,6 +1,7 @@
-import argparse
+﻿import argparse
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 import httpx
 from dotenv import load_dotenv
@@ -66,20 +67,34 @@ def process_indicator(raw_input: str, use_cache: bool = True) -> dict | None:
     console.print(f"[bold cyan]Detected:[/bold cyan] {ioc_type.upper()} -> {ioc_value}")
     result: dict = {"indicator": ioc_value, "type": ioc_type, "providers": {}}
 
+    tasks: dict[str, tuple] = {}
     if ioc_type in ("ipv4", "ipv6"):
-        result["providers"]["shodan"] = lookup_ip_shodan(ioc_value, use_cache=use_cache)
-        result["providers"]["abuseipdb"] = lookup_abuseipdb(ioc_value, use_cache=use_cache)
+        tasks["shodan"] = (lookup_ip_shodan, ioc_value, use_cache)
+        tasks["abuseipdb"] = (lookup_abuseipdb, ioc_value, use_cache)
         if ioc_type == "ipv4":
-            result["providers"]["greynoise"] = lookup_greynoise(ioc_value, use_cache=use_cache)
+            tasks["greynoise"] = (lookup_greynoise, ioc_value, use_cache)
 
     if ioc_type in ("domain", "ipv4", "ipv6"):
-        result["providers"]["rdap"] = lookup_rdap(ioc_type, ioc_value, use_cache=use_cache)
+        tasks["rdap"] = (lookup_rdap, ioc_type, ioc_value, use_cache)
 
-    result["providers"]["virustotal"] = lookup_virustotal(ioc_type, ioc_value, use_cache=use_cache)
-    result["providers"]["ismalicious"] = lookup_ismalicious(ioc_value, use_cache=use_cache)
-    result["providers"]["threatfox"] = lookup_threatfox(ioc_type, ioc_value, use_cache=use_cache)
-    result["providers"]["otx"] = lookup_otx(ioc_type, ioc_value, use_cache=use_cache)
-    result["providers"]["socradar"] = lookup_socradar(ioc_value, use_cache=use_cache)
+    tasks["virustotal"] = (lookup_virustotal, ioc_type, ioc_value, use_cache)
+    tasks["ismalicious"] = (lookup_ismalicious, ioc_value, use_cache)
+    tasks["threatfox"] = (lookup_threatfox, ioc_type, ioc_value, use_cache)
+    tasks["otx"] = (lookup_otx, ioc_type, ioc_value, use_cache)
+    tasks["socradar"] = (lookup_socradar, ioc_value, use_cache)
+
+    with ThreadPoolExecutor(max_workers=len(tasks)) as executor:
+        future_to_provider = {
+            executor.submit(func, *func_args): name
+            for name, (func, *func_args) in tasks.items()
+        }
+        for future in as_completed(future_to_provider):
+            provider_name = future_to_provider[future]
+            try:
+                result["providers"][provider_name] = future.result()
+            except Exception as exc:
+                console.print(f"[red]{provider_name} lookup failed:[/red] {exc}")
+                result["providers"][provider_name] = None
 
     return result
 

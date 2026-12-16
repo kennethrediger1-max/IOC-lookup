@@ -1,9 +1,12 @@
 import sys
 import httpx
+from dotenv import load_dotenv
 from rich.console import Console
 from rich.table import Table
 from detector import detect_ioc
+from virustotal import lookup_virustotal
 
+load_dotenv()
 console = Console()
 
 
@@ -12,11 +15,11 @@ def lookup_ip_shodan(ip: str) -> None:
     try:
         response = httpx.get(url, timeout=10.0)
     except httpx.RequestError as exc:
-        console.print(f"[red]Request failed:[/red] {exc}")
-        sys.exit(1)
+        console.print(f"[red]Shodan request failed:[/red] {exc}")
+        return
 
     if response.status_code == 404:
-        console.print(f"[green]No open ports or threat data found for {ip}.[/green]")
+        console.print(f"[green]Shodan: No open ports or threat data found for {ip}.[/green]")
         return
 
     response.raise_for_status()
@@ -50,10 +53,8 @@ def main() -> None:
 
     if ioc_type in ("ipv4", "ipv6"):
         lookup_ip_shodan(ioc_value)
-    else:
-        console.print(
-            f"[yellow]No provider configured yet for {ioc_type.upper()} lookups.[/yellow]"
-        )
+
+    lookup_virustotal(ioc_type, ioc_value)
 
 
 if __name__ == "__main__":

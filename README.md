@@ -1,4 +1,3 @@
-@'
 # IOC Lookup CLI
 
 A fast, modular Python command-line tool for enriching Indicators of Compromise (IPv4, IPv6, domains, URLs, and MD5/SHA1/SHA256 hashes) across 9 threat intelligence providers with concurrent lookups, local SQLite caching, bulk scanning, and JSON/CSV reporting.

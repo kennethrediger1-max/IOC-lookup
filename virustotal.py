@@ -1,4 +1,4 @@
-import base64
+﻿import base64
 import os
 import httpx
 from rich.console import Console
@@ -73,4 +73,25 @@ def lookup_virustotal(ioc_type: str, ioc_value: str, use_cache: bool = True) -> 
         verdict = f"[bold green]CLEAN (0/{total})[/bold green]"
 
     table = Table(title=f"IOC Lookup: {ioc_value} ({source_label})")
-    table.add_column
+    table.add_column("Field", style="cyan", no_wrap=True)
+    table.add_column("Details", style="white")
+
+    table.add_row("Verdict", verdict)
+    table.add_row("Reputation", str(attrs.get("reputation", "N/A")))
+    if "as_owner" in attrs:
+        table.add_row("AS Owner", str(attrs["as_owner"]))
+    if "meaningful_name" in attrs:
+        table.add_row("File Name", str(attrs["meaningful_name"]))
+    if "tags" in attrs and attrs["tags"]:
+        table.add_row("Tags", ", ".join(attrs["tags"][:8]))
+
+    console.print(table)
+    return {
+        "verdict": "MALICIOUS" if malicious > 0 else ("SUSPICIOUS" if suspicious > 0 else "CLEAN"),
+        "malicious": malicious,
+        "suspicious": suspicious,
+        "total": total,
+        "reputation": attrs.get("reputation"),
+        "as_owner": attrs.get("as_owner"),
+        "tags": attrs.get("tags", [])[:8],
+    }

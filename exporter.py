@@ -11,7 +11,7 @@ def export_json(results: list[dict], filepath: str) -> None:
 
 
 def export_csv(results: list[dict], filepath: str) -> None:
-    """Flatten lookup results and write them to a CSV file."""
+    """Flatten lookup results from all providers and write them to a CSV file."""
     path = Path(filepath)
     path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -20,26 +20,47 @@ def export_csv(results: list[dict], filepath: str) -> None:
         "type",
         "shodan_ports",
         "shodan_vulns",
+        "abuseipdb_score",
+        "abuseipdb_reports",
+        "greynoise_class",
+        "rdap_owner",
+        "rdap_registered",
         "vt_verdict",
         "vt_malicious",
-        "vt_reputation",
+        "ismalicious_verdict",
+        "threatfox_malware",
+        "otx_pulses",
     ]
 
     with path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
         for item in results:
-            providers = item.get("providers", {})
-            shodan = providers.get("shodan") or {}
-            vt = providers.get("virustotal") or {}
+            p = item.get("providers", {})
+            shodan = p.get("shodan") or {}
+            abuse = p.get("abuseipdb") or {}
+            gn = p.get("greynoise") or {}
+            rdap = p.get("rdap") or {}
+            vt = p.get("virustotal") or {}
+            ismal = p.get("ismalicious") or {}
+            tf = p.get("threatfox") or {}
+            otx = p.get("otx") or {}
+
             writer.writerow(
                 {
                     "indicator": item.get("indicator", ""),
                     "type": item.get("type", ""),
                     "shodan_ports": ", ".join(map(str, shodan.get("ports", []))),
                     "shodan_vulns": ", ".join(shodan.get("vulns", [])),
+                    "abuseipdb_score": abuse.get("abuse_score", ""),
+                    "abuseipdb_reports": abuse.get("total_reports", ""),
+                    "greynoise_class": gn.get("classification", ""),
+                    "rdap_owner": rdap.get("owner", ""),
+                    "rdap_registered": rdap.get("registered", ""),
                     "vt_verdict": vt.get("verdict", ""),
                     "vt_malicious": vt.get("malicious", ""),
-                    "vt_reputation": vt.get("reputation", ""),
+                    "ismalicious_verdict": ismal.get("verdict", ""),
+                    "threatfox_malware": tf.get("malware", ""),
+                    "otx_pulses": otx.get("pulse_count", ""),
                 }
             )

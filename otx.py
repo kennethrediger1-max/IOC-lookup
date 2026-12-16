@@ -3,6 +3,7 @@ from urllib.parse import quote
 import httpx
 from rich.console import Console
 from rich.table import Table
+from cache import get_cached, set_cached
 
 console = Console()
 OTX_BASE = "https://otx.alienvault.com/api/v1/indicators"
@@ -22,28 +23,34 @@ def _otx_endpoint(ioc_type: str, ioc_value: str) -> str | None:
     return None
 
 
-def lookup_otx(ioc_type: str, ioc_value: str) -> None:
-    api_key = os.getenv("OTX_API_KEY")
-    if not api_key:
-        console.print("[yellow]Skipping AlienVault OTX: OTX_API_KEY not set in .env[/yellow]")
-        return
+def lookup_otx(ioc_type: str, ioc_value: str, use_cache: bool = True) -> dict | None:
+    data = get_cached("otx", ioc_value) if use_cache else None
+    source_label = "AlienVault OTX (CACHED)" if data else "AlienVault OTX"
 
-    url = _otx_endpoint(ioc_type, ioc_value)
-    if not url:
-        return
+    if not data:
+        api_key = os.getenv("OTX_API_KEY")
+        if not api_key:
+            console.print("[yellow]Skipping AlienVault OTX: OTX_API_KEY not set in .env[/yellow]")
+            return None
 
-    try:
-        response = httpx.get(url, headers={"X-OTX-API-KEY": api_key}, timeout=10.0)
-    except httpx.RequestError as exc:
-        console.print(f"[red]AlienVault OTX request failed:[/red] {exc}")
-        return
+        url = _otx_endpoint(ioc_type, ioc_value)
+        if not url:
+            return None
 
-    if response.status_code == 404:
-        console.print(f"[green]AlienVault OTX: No pulses found for {ioc_value}.[/green]")
-        return
+        try:
+            response = httpx.get(url, headers={"X-OTX-API-KEY": api_key}, timeout=10.0)
+        except httpx.RequestError as exc:
+            console.print(f"[red]AlienVault OTX request failed:[/red] {exc}")
+            return None
 
-    response.raise_for_status()
-    data = response.json()
+        if response.status_code == 404:
+            console.print(f"[green]AlienVault OTX: No pulses found for {ioc_value}.[/green]")
+            return None
+
+        response.raise_for_status()
+        data = response.json()
+        set_cached("otx", ioc_value, data)
+
     pulse_info = data.get("pulse_info", {})
     pulse_count = pulse_info.get("count", 0)
     pulses = [p.get("name", "") for p in pulse_info.get("pulses", [])[:5]]
@@ -54,7 +61,7 @@ def lookup_otx(ioc_type: str, ioc_value: str) -> None:
         else "[bold green]0 Threat Pulses[/bold green]"
     )
 
-    table = Table(title=f"IOC Lookup: {ioc_value} (AlienVault OTX)")
+    table = Table(title=f"IOC Lookup: {ioc_value} ({source_label})")
     table.add_column("Field", style="cyan", no_wrap=True)
     table.add_column("Details", style="white")
 
@@ -65,3 +72,10 @@ def lookup_otx(ioc_type: str, ioc_value: str) -> None:
     if "asn" in data:
         table.add_row("ASN", str(data["asn"]))
     console.print(table)
+
+    return {
+        "pulse_count": pulse_count,
+        "recent_pulses": pulses,
+        "country": data.get("country_name"),
+        "asn": data.get("asn"),
+    }

@@ -68,18 +68,18 @@ def process_indicator(raw_input: str, use_cache: bool = True) -> dict | None:
 
     if ioc_type in ("ipv4", "ipv6"):
         result["providers"]["shodan"] = lookup_ip_shodan(ioc_value, use_cache=use_cache)
-        lookup_abuseipdb(ioc_value)
+        result["providers"]["abuseipdb"] = lookup_abuseipdb(ioc_value, use_cache=use_cache)
         if ioc_type == "ipv4":
-            lookup_greynoise(ioc_value)
+            result["providers"]["greynoise"] = lookup_greynoise(ioc_value, use_cache=use_cache)
 
     if ioc_type in ("domain", "ipv4", "ipv6"):
-        lookup_rdap(ioc_type, ioc_value)
+        result["providers"]["rdap"] = lookup_rdap(ioc_type, ioc_value, use_cache=use_cache)
 
     result["providers"]["virustotal"] = lookup_virustotal(ioc_type, ioc_value, use_cache=use_cache)
-    lookup_ismalicious(ioc_value)
-    lookup_threatfox(ioc_type, ioc_value)
-    lookup_otx(ioc_type, ioc_value)
-    lookup_socradar(ioc_value)
+    result["providers"]["ismalicious"] = lookup_ismalicious(ioc_value, use_cache=use_cache)
+    result["providers"]["threatfox"] = lookup_threatfox(ioc_type, ioc_value, use_cache=use_cache)
+    result["providers"]["otx"] = lookup_otx(ioc_type, ioc_value, use_cache=use_cache)
+    result["providers"]["socradar"] = lookup_socradar(ioc_value, use_cache=use_cache)
 
     return result
 

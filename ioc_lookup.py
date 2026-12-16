@@ -230,13 +230,16 @@ def main() -> None:
     if args.file:
         indicators = load_indicators_from_file(args.file)
         console.print(f"[bold green]Loaded {len(indicators)} unique IOC(s) from {args.file}[/bold green]")
-        for idx, raw_ioc in enumerate(indicators, start=1):
-            console.print(Rule(f"[bold]IOC {idx}/{len(indicators)}: {raw_ioc}[/bold]"))
-            res = process_indicator(raw_ioc, use_cache=use_cache)
-            if res:
-                results.append(res)
-            if args.delay > 0 and idx < len(indicators):
-                time.sleep(args.delay)
+        try:
+            for idx, raw_ioc in enumerate(indicators, start=1):
+                console.print(Rule(f"[bold]IOC {idx}/{len(indicators)}: {raw_ioc}[/bold]"))
+                res = process_indicator(raw_ioc, use_cache=use_cache)
+                if res:
+                    results.append(res)
+                if args.delay > 0 and idx < len(indicators):
+                    time.sleep(args.delay)
+        except KeyboardInterrupt:
+            console.print(f"\n[yellow]Scan interrupted by user after {len(results)} IOC(s).[/yellow]")
     else:
         res = process_indicator(args.indicator, use_cache=use_cache)
         if res:
